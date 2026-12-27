@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: cityguys-mcp
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    domains:
+      - mcp.cityguys.nl

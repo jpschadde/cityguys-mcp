@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer } from "../src/server.js";
+import { assertSiteUrl, article, resetCache } from "../src/site.js";
+
+// Nagemaakte pagina's: dit test de code, niet de echte site.
+const pages: Record<string, string> = {
+  "/sitemap.xml": `<sitemapindex><sitemap><loc>https://cityguys.nl/sm-1.xml</loc></sitemap></sitemapindex>`,
+  "/sm-1.xml": `<urlset>
+    <url><loc>https://cityguys.nl/rotterdam/test-cocktailbar</loc><lastmod>2026-01-02</lastmod></url>
+    <url><loc>https://cityguys.nl/antwerpen/test-restaurant</loc><lastmod>2026-03-04</lastmod></url>
+    <url><loc>https://evil.example/rotterdam</loc></url></urlset>`,
+  "/search": `<ol><li><a class="cg-search-result" href="https://cityguys.nl/rotterdam/test-cocktailbar">
+    <span class="cg-search-result__body"><span class="cg-search-result__type">
+      Artikel </span><span class="cg-search-result__title">Test&shy;bar &amp; co</span>
+    <span class="cg-search-result__meta">JP</span></span></a></li></ol><a href="?page=2">Meer</a>`,
+  "/rotterdam/test-cocktailbar": `<html><head><meta content="Test &amp; bar" property="og:title"></head>
+    <body><nav>menu</nav><article><h1>Kop</h1><script>x()</script><p>Bestel d&#233; negroni.</p></article></body></html>`,
+};
+const fake = (async (input: string) => {
+  const body = pages[new URL(input).pathname];
+  return new Response(body ?? "", { status: body ? 200 : 404 });
+}) as unknown as typeof fetch;
+
+async function connect() {
+  resetCache();
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createServer(fake).connect(a);
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(b);
+  return client;
+}
+const call = async (c: Client, name: string, args: Record<string, unknown>) =>
+  (await c.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+
+test("drie alleen-lezen tools", async () => {
+  const { tools } = await (await connect()).listTools();
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["get_page", "latest_updates", "search_cityguys"]);
+  assert.ok(tools.every((t) => t.annotations?.readOnlyHint));
+});
+
+test("zoeken, nieuwste en artikel lezen", async () => {
+  const c = await connect();
+  const found = JSON.parse((await call(c, "search_cityguys", { query: "cocktailbar" })).content[0].text);
+  assert.deepEqual(found.results, [
+    { title: "Testbar & co", url: "https://cityguys.nl/rotterdam/test-cocktailbar", type: "Artikel", info: "JP" },
+  ]);
+  assert.equal(found.hasMore, true);
+  const latest = JSON.parse((await call(c, "latest_updates", {})).content[0].text);
+  assert.equal(latest.length, 2);
+  assert.match(latest[0].url, /antwerpen/);
+  const read = JSON.parse((await call(c, "get_page", { url: found.results[0].url })).content[0].text);
+  assert.equal(read.title, "Test & bar");
+  assert.equal(read.text, "Kop\nBestel dé negroni.");
+});
+
+test("niets buiten cityguys.nl, ook niet via redirect", async () => {
+  for (const url of ["https://evil.example/x", "http://cityguys.nl/x", "//evil.example/x", "https://cityguys.nl.evil.example/"]) {
+    assert.throws(() => assertSiteUrl(url));
+  }
+  const redirect = (async () =>
+    new Response(null, { status: 302, headers: { location: "https://evil.example/" } })) as unknown as typeof fetch;
+  await assert.rejects(article("/x", redirect), /cityguys/);
+  assert.equal((await call(await connect(), "get_page", { url: "https://evil.example/" })).isError, true);
+});
