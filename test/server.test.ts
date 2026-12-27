@@ -65,3 +65,11 @@ test("niets buiten cityguys.nl, ook niet via redirect", async () => {
   await assert.rejects(article("/x", redirect), /cityguys/);
   assert.equal((await call(await connect(), "get_page", { url: "https://evil.example/" })).isError, true);
 });
+
+test("webpagina's", async () => {
+  const { default: worker } = await import("../src/worker.js");
+  const get = (p: string) => worker.fetch(new Request(`http://x${p}`));
+  for (const p of ["/", "/privacy", "/logo.svg", "/heads.svg"]) assert.equal((await get(p)).status, 200, p);
+  assert.match(await (await get("/")).text(), /mcp\.cityguys\.nl\/mcp/);
+  assert.equal((await get("/constructor")).status, 404);
+});

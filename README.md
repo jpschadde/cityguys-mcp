@@ -45,4 +45,4 @@ Alternatieven: `npm start` op een eigen server, of Cloudflare Workers (`npm run 
    - Pas als `https://mcp.cityguys.nl/mcp` werkt: Actions > "Publiceer in MCP Registry" > Run workflow.
 3. Daarna de rest via [submitmcp.com](https://submitmcp.com/). Gratis en de moeite waard: mcpservers.org,
    MCP Market (wachtrij 4-6 weken), Smithery, cursor.directory.
-4. Claude en ChatGPT: privacyverklaring online zetten (concept in `PRIVACY.md`), logo in `assets/`.
+4. Claude en ChatGPT: privacyverklaring staat op `/privacy`, logo in `assets/`.
