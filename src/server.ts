@@ -23,7 +23,8 @@ export function createServer(fetcher?: Fetcher): McpServer {
       title: "Search Cityguys",
       description:
         "Full-text search on cityguys.nl: articles and city guides, venues (restaurants, bars, hotels) and events. " +
-        "Use short Dutch keywords or place names, e.g. 'cocktails rotterdam'. 20 results per page.",
+        "Use short Dutch keywords or place names, e.g. 'cocktails rotterdam'. 20 results per page. " +
+        "Results can include past events: 'date' is an event's start date. Compare it with today, and use get_page for the end date.",
       inputSchema: {
         query: z.string().min(2).max(100).describe("City, neighbourhood, venue or topic"),
         type: type.optional().describe("Limit to one kind of result; omit for all"),

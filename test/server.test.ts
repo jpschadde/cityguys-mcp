@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
-import { assertSiteUrl, article, resetCache } from "../src/site.js";
+import { assertSiteUrl, article, parseResults, resetCache } from "../src/site.js";
 
 // Nagemaakte pagina's: dit test de code, niet de echte site.
 const pages: Record<string, string> = {
@@ -54,6 +54,15 @@ test("zoeken, nieuwste en artikel lezen", async () => {
   const read = JSON.parse((await call(c, "get_page", { url: found.results[0].url })).content[0].text);
   assert.equal(read.title, "Test & bar");
   assert.equal(read.text, "Kop\nBestel dé negroni.");
+});
+
+test("startdatum bij events in de zoekresultaten", () => {
+  const [event, zaak] = parseResults(`<a class="cg-search-result" href="https://cityguys.nl/events/test">
+    <time class="cg-search-result__date" datetime="2023-11-24"><span class="cg-search-result__day">24</span></time>
+    <span class="cg-search-result__title">Test</span></a>
+    <a class="cg-search-result" href="https://cityguys.nl/locations/test"><span class="cg-search-result__title">Bar</span></a>`);
+  assert.equal(event.date, "2023-11-24");
+  assert.equal(zaak.date, undefined);
 });
 
 test("niets buiten cityguys.nl, ook niet via redirect", async () => {

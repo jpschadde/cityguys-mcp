@@ -87,7 +87,7 @@ export async function sitemap(fetcher: Fetcher = fetch): Promise<Entry[]> {
 
 export const TYPES = { article: "post", location: "location", event: "event" } as const;
 export type Type = keyof typeof TYPES;
-export type Result = { title: string; url: string; type?: string; info?: string };
+export type Result = { title: string; url: string; type?: string; info?: string; date?: string };
 
 const plain = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
 const field = (block: string, name: string) =>
@@ -101,6 +101,8 @@ export function parseResults(html: string): Result[] {
       url: decode(href),
       type: field(block, "type").split(" ")[0] || undefined,
       info: field(block, "meta") || undefined,
+      // Alleen events hebben een datum: de startdatum.
+      date: block.match(/<time\b[^>]*\bdatetime="(\d{4}-\d{2}-\d{2})/)?.[1],
     }));
 }
 
