@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
-import { assertSiteUrl, article, parseResults, resetCache } from "../src/site.js";
+import { isSponsored } from "../src/sponsored.js";
+import { assertSiteUrl, article, latest, parseResults, resetCache, search } from "../src/site.js";
 
 // Nagemaakte pagina's: dit test de code, niet de echte site.
 const pages: Record<string, string> = {
@@ -18,6 +19,7 @@ const pages: Record<string, string> = {
     <span class="cg-search-result__meta">JP</span></span></a></li></ol><a href="?page=2">Meer</a>`,
   "/rotterdam/test-cocktailbar": `<html><head><meta content="Test &amp; bar" property="og:title"></head>
     <body><nav>menu</nav><article><h1>Kop</h1><script>x()</script><p>Bestel d&#233; negroni.</p></article></body></html>`,
+  "/antwerpen/test-restaurant": "<article>Lekker.</article>",
   "/lang": `<article>${"a".repeat(12_000)}${"b".repeat(500)}</article>`,
 };
 const fake = (async (input: string) => {
@@ -87,8 +89,8 @@ test("pagina's een uur bewaren, zoekopdrachten niet", async (t) => {
   t.mock.timers.tick(3_600_000);
   await article("/a", counting);
   assert.equal(calls, 2);
-  await article("/search?q=geheim", counting);
-  await article("/search?q=geheim", counting);
+  await search("geheim", {}, counting);
+  await search("geheim", {}, counting);
   assert.equal(calls, 4);
 });
 
@@ -112,6 +114,52 @@ test("duidelijke fout als cityguys.nl te traag is", async () => {
   }) as unknown as typeof fetch;
   await assert.rejects(article("/traag", slow), /reageert niet op tijd/);
   assert.ok(signal instanceof AbortSignal);
+});
+
+test("gesponsorde artikelen herkennen", () => {
+  for (const text of [
+    "Dit artikel is tot stand gekomen in samenwerking met Merk.",
+    "Daarom is dit artikel in samenwerking met Merk gemaakt.",
+    "Dit artikel kwam tot stand door een samenwerking met Merk.",
+    "Dit artikel is mede mogelijk gemaakt door Merk.",
+    "Dit artikel maakten we samen met Merk.",
+    "Cityguys is hiervoor betaald.",
+    "De podcast wordt gesponsord door Merk.",
+    "Dank gaat uit naar Merk voor de uitnodiging om deze stad te bezoeken.",
+    "Cityguys was op uitnodiging van Merk op pad.",
+  ]) assert.equal(isSponsored("/x", text), true, text);
+  for (const text of [
+    "Een atrium in samenwerking met Hortus Botanicus.",
+    "Zoals in deze artikelen in samenwerking met Merk.",
+    "Lees dit artikel.\nWe werken samen met geweldige mensen.",
+  ]) assert.equal(isSponsored("/x", text), false, text);
+  assert.equal(isSponsored("/partners", "Tekst"), true);
+  assert.equal(isSponsored("/reizen", "Vaak op uitnodiging van toerismebureaus."), false);
+});
+
+test("gesponsorde artikelen nergens tonen", async () => {
+  resetCache();
+  const hit = (path: string) => `<a class="cg-search-result" href="https://cityguys.nl${path}"><span class="cg-search-result__title">${path}</span></a>`;
+  const site: Record<string, string> = {
+    "/search": ["/betaald", "/eigen", "/stuk", "/locations/bar"].map(hit).join(""),
+    "/sitemap.xml": ["/betaald", "/eigen", "/stuk"].map((p, i) => `<url><loc>https://cityguys.nl${p}</loc><lastmod>2026-01-0${9 - i}</lastmod></url>`).join(""),
+    "/betaald": "<article>Dit artikel is gemaakt in samenwerking met Merk.</article>",
+    "/oud-adres": `<link rel="canonical" href="https://cityguys.nl/partners"><article>Tekst</article>`,
+    "/eigen": "<article>Zelf betaald.</article>",
+  };
+  const requested: string[] = [];
+  const fetcher = (async (input: string) => {
+    const path = new URL(input).pathname;
+    requested.push(path);
+    return new Response(site[path] ?? "", { status: site[path] ? 200 : 500 });
+  }) as unknown as typeof fetch;
+  // "/stuk" is niet te controleren en blijft dus ook weg.
+  assert.deepEqual((await search("test", {}, fetcher)).results.map((r) => r.title), ["/eigen", "/locations/bar"]);
+  assert.ok(!requested.includes("/locations/bar"));
+  assert.deepEqual((await latest("article", 1, fetcher)).map((e) => e.url), ["https://cityguys.nl/eigen"]);
+  await assert.rejects(article("/betaald", fetcher), /partner/);
+  await assert.rejects(article("/oud-adres", fetcher), /partner/);
+  await assert.rejects(article("/search?q=test", fetcher), /search_cityguys/);
 });
 
 test("webpagina's", async () => {

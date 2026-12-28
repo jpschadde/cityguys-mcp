@@ -28,7 +28,7 @@ Geen lijstje uit het niets, maar tips van gasten die er zelf aan de bar hebben g
 | `get_page` | Leest een pagina: het verhaal, het adres en het prijsniveau |
 | `latest_updates` | Wat er als laatste is bijgewerkt |
 
-Alleen lezen. De teksten zijn Nederlands. [Privacy](https://mcp.cityguys.nl/privacy)
+Alleen lezen. Artikelen die met een partner zijn gemaakt, laat hij weg. De teksten zijn Nederlands. [Privacy](https://mcp.cityguys.nl/privacy)
 
 ## English
 

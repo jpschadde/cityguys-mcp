@@ -1,4 +1,6 @@
 // Leest publieke content van cityguys.nl (sitemap + artikelpagina's). Alleen lezen.
+import { isSponsored } from "./sponsored.js";
+
 export const BASE = "https://cityguys.nl";
 const HOSTS = new Set(["cityguys.nl", "www.cityguys.nl"]);
 const MAX_SITEMAPS = 40; // Workers staan een beperkt aantal subrequests toe
@@ -97,7 +99,7 @@ function isSite(raw: string): boolean {
 }
 
 let cache: { at: number; entries: Entry[] } | undefined;
-export function resetCache() { cache = undefined; pages.clear(); }
+export function resetCache() { cache = undefined; pages.clear(); verdicts.clear(); }
 
 export async function sitemap(fetcher: Fetcher = fetch): Promise<Entry[]> {
   if (cache && Date.now() - cache.at < HOUR) return cache.entries;
@@ -145,7 +147,8 @@ export async function search(
   if (options.type) params.set("type", TYPES[options.type]);
   if (page > 1) params.set("page", String(page));
   const html = await get(`/search?${params}`, fetcher);
-  return { results: parseResults(html), page, hasMore: html.includes(`page=${page + 1}`) };
+  const results = await withoutSponsored(parseResults(html), fetcher);
+  return { results, page, hasMore: html.includes(`page=${page + 1}`) };
 }
 
 /** Meest recent bijgewerkt volgens de sitemap. */
@@ -155,9 +158,13 @@ export async function latest(type: Type, limit: number, fetcher: Fetcher = fetch
     return first === "locations" ? "location" : first === "events" ? "event" : "article";
   };
   const overview = new Set(["/", "/over-ons", "/events", "/reizen", "/podcast"]);
-  return (await sitemap(fetcher))
-    .filter((e) => section(e.url) === type && !overview.has(new URL(e.url).pathname))
-    .slice(0, limit);
+  const entries = (await sitemap(fetcher))
+    .filter((e) => section(e.url) === type && !overview.has(new URL(e.url).pathname));
+  const kept: Entry[] = [];
+  for (let i = 0; i < entries.length && kept.length < limit; i += limit) {
+    kept.push(...await withoutSponsored(entries.slice(i, i + limit), fetcher));
+  }
+  return kept.slice(0, limit);
 }
 
 function meta(html: string, key: string): string | undefined {
@@ -168,13 +175,13 @@ function meta(html: string, key: string): string | undefined {
   }
 }
 
-export function extract(html: string, url: string, offset = 0): Article {
+function pageText(html: string): string {
   const clean = html.replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, " ");
   const main =
     clean.match(/<article\b[^>]*>([\s\S]*)<\/article>/i)?.[1] ??
     clean.match(/<main\b[^>]*>([\s\S]*)<\/main>/i)?.[1] ??
     clean.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? clean;
-  const text = decode(
+  return decode(
     main
       .replace(/<(nav|footer|aside|form|button)\b[\s\S]*?<\/\1>/gi, " ")
       .replace(/<\/(p|div|h[1-6]|li|section|blockquote)>|<br\s*\/?>/gi, "\n")
@@ -185,6 +192,36 @@ export function extract(html: string, url: string, offset = 0): Article {
     .replace(/ ?\n[ \n]*/g, "\n")
     .split(/\n(?:Deel deze plek met je vrienden|Doe ff sociaal joh!)/)[0]
     .trim();
+}
+
+function sponsored(html: string, url: string): boolean {
+  // Het canonieke adres, zodat een oud adres dat doorverwijst ook wordt herkend.
+  const canonical = html.match(/<link\b[^>]*rel="canonical"[^>]*>/i)?.[0].match(/href="([^"]+)"/)?.[1];
+  const path = new URL(canonical ? decode(canonical) : url, BASE).pathname.replace(/(.)\/$/, "$1");
+  return isSponsored(path, pageText(html));
+}
+
+const verdicts = new Map<string, { at: number; sponsored: boolean }>();
+
+/** Laat gesponsorde pagina's weg. Pagina's die niet te controleren zijn ook. */
+async function withoutSponsored<T extends { url: string }>(items: T[], fetcher: Fetcher): Promise<T[]> {
+  const keep = await Promise.all(items.map(async ({ url }) => {
+    if (new URL(url).pathname.startsWith("/locations/")) return true;
+    const known = verdicts.get(url);
+    if (known && Date.now() - known.at < HOUR) return !known.sponsored;
+    try {
+      const verdict = sponsored(await get(url, fetcher), url);
+      verdicts.set(url, { at: Date.now(), sponsored: verdict });
+      return !verdict;
+    } catch {
+      return false;
+    }
+  }));
+  return items.filter((_, i) => keep[i]);
+}
+
+export function extract(html: string, url: string, offset = 0): Article {
+  const text = pageText(html);
   const title = meta(html, "og:title") ?? decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].trim() ?? url);
   const end = offset + MAX_TEXT;
   return {
@@ -200,6 +237,9 @@ export function extract(html: string, url: string, offset = 0): Article {
 }
 
 export async function article(raw: string, fetcher: Fetcher = fetch, offset = 0): Promise<Article> {
-  const url = assertSiteUrl(raw).href;
-  return extract(await get(url, fetcher), url, offset);
+  const { href: url, pathname } = assertSiteUrl(raw);
+  if (pathname.replace(/\/$/, "") === "/search") throw new Error("Gebruik search_cityguys om te zoeken.");
+  const html = await get(url, fetcher);
+  if (sponsored(html, url)) throw new Error("Dit artikel is met een partner gemaakt en is daarom niet beschikbaar.");
+  return extract(html, url, offset);
 }
