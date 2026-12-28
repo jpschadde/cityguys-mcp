@@ -8,7 +8,7 @@ export type Fetcher = typeof fetch;
 export type Entry = { url: string; lastmod?: string };
 export type Article = {
   url: string; title: string; description?: string;
-  published?: string; modified?: string; image?: string; text: string;
+  published?: string; modified?: string; image?: string; text: string; nextOffset?: number;
 };
 
 export function assertSiteUrl(raw: string): URL {
@@ -136,7 +136,7 @@ function meta(html: string, key: string): string | undefined {
   }
 }
 
-export function extract(html: string, url: string): Article {
+export function extract(html: string, url: string, offset = 0): Article {
   const clean = html.replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, " ");
   const main =
     clean.match(/<article\b[^>]*>([\s\S]*)<\/article>/i)?.[1] ??
@@ -154,6 +154,7 @@ export function extract(html: string, url: string): Article {
     .split(/\n(?:Deel deze plek met je vrienden|Doe ff sociaal joh!)/)[0]
     .trim();
   const title = meta(html, "og:title") ?? decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].trim() ?? url);
+  const end = offset + MAX_TEXT;
   return {
     url,
     title,
@@ -161,11 +162,12 @@ export function extract(html: string, url: string): Article {
     published: meta(html, "article:published_time"),
     modified: meta(html, "article:modified_time"),
     image: meta(html, "og:image"),
-    text: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}… (ingekort, lees verder op de site)` : text,
+    text: text.slice(offset, end),
+    nextOffset: end < text.length ? end : undefined,
   };
 }
 
-export async function article(raw: string, fetcher: Fetcher = fetch): Promise<Article> {
+export async function article(raw: string, fetcher: Fetcher = fetch, offset = 0): Promise<Article> {
   const url = assertSiteUrl(raw).href;
-  return extract(await get(url, fetcher), url);
+  return extract(await get(url, fetcher), url, offset);
 }
