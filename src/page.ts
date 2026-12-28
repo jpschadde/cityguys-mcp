@@ -43,7 +43,7 @@ const layout = (title: string, body: string) => `<!doctype html>
 <link rel="icon" href="/logo.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body><main><a href="https://cityguys.nl"><img class="logo" src="/logo.svg" alt="Cityguys"></a>${body}
 <footer><img src="/heads.svg" alt="JP, Steven en Roger"><p>Kusjes! JP, Steven &amp; Roger<br>
-<a href="https://cityguys.nl">cityguys.nl</a> · <a href="https://github.com/jpschadde/cityguys-mcp">Broncode</a> · <a href="/privacy">Privacy</a></p></footer>
+<a href="https://cityguys.nl">cityguys.nl</a> · <a href="https://instagram.com/cityguysnl">Instagram</a> · <a href="https://github.com/jpschadde/cityguys-mcp">Broncode</a> · <a href="/privacy">Privacy</a></p></footer>
 </main><script>${COPY}</script></body></html>`;
 
 export const HOME = layout(
@@ -57,10 +57,13 @@ ${box(ENDPOINT)}
 
 <h2>Vraag maar raak</h2>
 <ul class="asks">
-<li>Waar drink ik cocktails in Rotterdam?</li>
-<li>Wat is het adres van Bar Vergist, en wat kost het daar?</li>
-<li>Ik ga een weekend naar Antwerpen. Waar moet ik eten?</li>
-<li>Wat is er te doen in Amsterdam?</li>
+<li>Waar drink ik de beste cocktails in Amsterdam?</li>
+<li>Waar haal ik goede ramen in Amsterdam?</li>
+<li>Ik ga naar New York. Wat mag ik niet missen?</li>
+<li>Een weekend Antwerpen: waar moet ik eten en drinken?</li>
+<li>Wat is er te doen in Rotterdam?</li>
+<li>Ik zoek een hotel in Amsterdam. Waar slaap ik?</li>
+<li>Wat moet ik eten en drinken in Mexico-Stad?</li>
 </ul>
 
 <h2>Zo zet je hem aan</h2>
