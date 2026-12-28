@@ -4,11 +4,10 @@ const DISCLOSURES = [
   /dit artikel[^.\n]{0,80}\b(samenwerking|samen met|mogelijk gemaakt|aangeboden|gesponsord|betaald)/i,
   /gesponsord door/i,
   /hiervoor betaald/i,
-  /op uitnodiging van/i,
-  /\bdank[^.\n]{0,120}voor de uitnodiging/i,
 ];
 
-// Samenwerkingen, persreizen en eigen producten zonder zo'n zin. Vul aan als er een artikel ontbreekt.
+// Persreizen en uitnodigingen zijn niet betaald en blijven zichtbaar.
+// Samenwerkingen en eigen producten zonder zo'n zin. Vul aan als er een artikel ontbreekt.
 const SPONSORED = new Set([
   "/partners",
   "/cityguys-in-nieuwe-heineken-campagne-praise-the-bar",
