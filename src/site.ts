@@ -3,6 +3,9 @@ export const BASE = "https://cityguys.nl";
 const HOSTS = new Set(["cityguys.nl", "www.cityguys.nl"]);
 const MAX_SITEMAPS = 40; // Workers staan een beperkt aantal subrequests toe
 const MAX_TEXT = 12_000;
+const HOUR = 3_600_000;
+const TIMEOUT = 10_000;
+const MAX_PAGES = 200;
 
 export type Fetcher = typeof fetch;
 export type Entry = { url: string; lastmod?: string };
@@ -19,12 +22,39 @@ export function assertSiteUrl(raw: string): URL {
   return url;
 }
 
+// Pagina's een uur in het geheugen bewaren, want op Render werkt de cache van Cloudflare niet.
+// Adressen met een query (zoekopdrachten) slaan we niet op, zie de privacyverklaring.
+const pages = new Map<string, { at: number; html: string }>();
+
 async function get(raw: string, fetcher: Fetcher): Promise<string> {
+  const url = assertSiteUrl(raw);
+  url.hash = "";
+  if (url.search) return load(url.href, fetcher);
+  const hit = pages.get(url.href);
+  if (hit && Date.now() - hit.at < HOUR) return hit.html;
+  const html = await load(url.href, fetcher);
+  pages.delete(url.href);
+  pages.set(url.href, { at: Date.now(), html });
+  if (pages.size > MAX_PAGES) pages.delete(pages.keys().next().value!);
+  return html;
+}
+
+async function load(raw: string, fetcher: Fetcher): Promise<string> {
+  try {
+    return await request(raw, fetcher, AbortSignal.timeout(TIMEOUT));
+  } catch (error) {
+    if ((error as Error).name === "TimeoutError") throw new Error("cityguys.nl reageert niet op tijd. Probeer het later opnieuw.");
+    throw error;
+  }
+}
+
+async function request(raw: string, fetcher: Fetcher, signal: AbortSignal): Promise<string> {
   let url = assertSiteUrl(raw);
   // Redirects zelf volgen, zodat we nooit buiten cityguys.nl uitkomen.
   for (let hop = 0; hop < 4; hop++) {
     const res = await fetcher(url.href, {
       redirect: "manual",
+      signal,
       headers: { "user-agent": "cityguys-mcp/1.0" },
       // Cloudflare: een uur cachen, zodat de site niet bij elke vraag geraakt wordt.
       cf: { cacheTtl: 3600, cacheEverything: true },
@@ -35,7 +65,7 @@ async function get(raw: string, fetcher: Fetcher): Promise<string> {
       continue;
     }
     if (!res.ok) throw new Error(`cityguys.nl gaf status ${res.status} voor ${url.pathname}`);
-    return res.text();
+    return await res.text();
   }
   throw new Error("Te veel redirects.");
 }
@@ -67,14 +97,14 @@ function isSite(raw: string): boolean {
 }
 
 let cache: { at: number; entries: Entry[] } | undefined;
-export function resetCache() { cache = undefined; }
+export function resetCache() { cache = undefined; pages.clear(); }
 
 export async function sitemap(fetcher: Fetcher = fetch): Promise<Entry[]> {
-  if (cache && Date.now() - cache.at < 3_600_000) return cache.entries;
-  const root = await get("/sitemap.xml", fetcher);
+  if (cache && Date.now() - cache.at < HOUR) return cache.entries;
+  const root = await load("/sitemap.xml", fetcher);
   const children = parseSitemap(root, "sitemap").filter((c) => isSite(c.url));
   const documents = children.length
-    ? await Promise.all(children.filter((c) => !c.url.includes("categories")).slice(0, MAX_SITEMAPS).map((c) => get(c.url, fetcher)))
+    ? await Promise.all(children.filter((c) => !c.url.includes("categories")).slice(0, MAX_SITEMAPS).map((c) => load(c.url, fetcher)))
     : [root];
   const entries = documents
     .flatMap((xml) => parseSitemap(xml, "url"))
