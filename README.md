@@ -33,6 +33,6 @@ Alleen lezen. Artikelen die met een partner zijn gemaakt, laat hij weg. De tekst
 ## English
 
 Cityguys is a Dutch city guide on food, drinks, hotels and citytrips. This read-only MCP server lets your
-assistant search and read [cityguys.nl](https://cityguys.nl).
+assistant search and read [cityguys.nl](https://cityguys.nl). Setup and troubleshooting: [mcp.cityguys.nl/en](https://mcp.cityguys.nl/en).
 
 Techniek en beheer: zie [DEPLOY.md](DEPLOY.md).

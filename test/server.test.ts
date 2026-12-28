@@ -168,6 +168,9 @@ test("webpagina's", async () => {
   for (const p of ["/", "/privacy", "/logo.svg", "/heads.svg"]) assert.equal((await get(p)).status, 200, p);
   assert.match(await (await get("/")).text(), /mcp\.cityguys\.nl\/mcp/);
   assert.equal((await get("/constructor")).status, 404);
+  assert.match(await (await get("/")).text(), /Werkt het niet\?/);
+  assert.match(await (await get("/en")).text(), /<html lang="en">[\s\S]*Troubleshooting/);
+  assert.match(await (await get("/privacy")).text(), /7 dagen[\s\S]*30 dagen/);
 });
 
 test("lange pagina in delen lezen", async () => {
