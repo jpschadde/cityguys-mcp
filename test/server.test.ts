@@ -125,10 +125,10 @@ test("gesponsorde artikelen herkennen", () => {
     "Dit artikel maakten we samen met Merk.",
     "Cityguys is hiervoor betaald.",
     "De podcast wordt gesponsord door Merk.",
-    "Dank gaat uit naar Merk voor de uitnodiging om deze stad te bezoeken.",
-    "Cityguys was op uitnodiging van Merk op pad.",
   ]) assert.equal(isSponsored("/x", text), true, text);
   for (const text of [
+    "Dank gaat uit naar Merk voor de uitnodiging om deze stad te bezoeken.",
+    "Cityguys was op uitnodiging van Merk op pad.",
     "Een atrium in samenwerking met Hortus Botanicus.",
     "Zoals in deze artikelen in samenwerking met Merk.",
     "Lees dit artikel.\nWe werken samen met geweldige mensen.",
