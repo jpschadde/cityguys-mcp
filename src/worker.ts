@@ -1,7 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createServer } from "./server.js";
 import { HEADS, LOGO } from "./brand.js";
-import { FONTS, HOME, PRIVACY } from "./page.js";
+import { FONTS, HOME, HOME_EN, PRIVACY } from "./page.js";
 import { BASE } from "./site.js";
 
 const CORS = {
@@ -12,6 +12,7 @@ const CORS = {
 
 const PAGES: Record<string, [body: string, type: string]> = {
   "/": [HOME, "text/html"],
+  "/en": [HOME_EN, "text/html"],
   "/privacy": [PRIVACY, "text/html"],
   "/logo.svg": [LOGO, "image/svg+xml"],
   "/heads.svg": [HEADS, "image/svg+xml"],
