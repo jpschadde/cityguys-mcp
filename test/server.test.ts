@@ -76,6 +76,44 @@ test("niets buiten cityguys.nl, ook niet via redirect", async () => {
   assert.equal((await call(await connect(), "get_page", { url: "https://evil.example/" })).isError, true);
 });
 
+test("pagina's een uur bewaren, zoekopdrachten niet", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  resetCache();
+  let calls = 0;
+  const counting = (async () => { calls++; return new Response("<article>Hoi</article>"); }) as unknown as typeof fetch;
+  await article("/a", counting);
+  assert.equal((await article("/a", counting)).text, "Hoi");
+  assert.equal(calls, 1);
+  t.mock.timers.tick(3_600_000);
+  await article("/a", counting);
+  assert.equal(calls, 2);
+  await article("/search?q=geheim", counting);
+  await article("/search?q=geheim", counting);
+  assert.equal(calls, 4);
+});
+
+test("oudste pagina's vervallen als de cache vol is", async () => {
+  resetCache();
+  let calls = 0;
+  const counting = (async () => { calls++; return new Response("<article>Hoi</article>"); }) as unknown as typeof fetch;
+  for (let i = 0; i <= 200; i++) await article(`/p${i}`, counting);
+  await article("/p200", counting);
+  assert.equal(calls, 201);
+  await article("/p0", counting);
+  assert.equal(calls, 202);
+});
+
+test("duidelijke fout als cityguys.nl te traag is", async () => {
+  resetCache();
+  let signal: unknown;
+  const slow = (async (_: string, init: RequestInit) => {
+    signal = init.signal;
+    throw new DOMException("timeout", "TimeoutError");
+  }) as unknown as typeof fetch;
+  await assert.rejects(article("/traag", slow), /reageert niet op tijd/);
+  assert.ok(signal instanceof AbortSignal);
+});
+
 test("webpagina's", async () => {
   const { default: worker } = await import("../src/worker.js");
   const get = (p: string) => worker.fetch(new Request(`http://x${p}`));
