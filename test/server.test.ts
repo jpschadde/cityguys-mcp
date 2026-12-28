@@ -18,6 +18,7 @@ const pages: Record<string, string> = {
     <span class="cg-search-result__meta">JP</span></span></a></li></ol><a href="?page=2">Meer</a>`,
   "/rotterdam/test-cocktailbar": `<html><head><meta content="Test &amp; bar" property="og:title"></head>
     <body><nav>menu</nav><article><h1>Kop</h1><script>x()</script><p>Bestel d&#233; negroni.</p></article></body></html>`,
+  "/lang": `<article>${"a".repeat(12_000)}${"b".repeat(500)}</article>`,
 };
 const fake = (async (input: string) => {
   const body = pages[new URL(input).pathname];
@@ -81,4 +82,15 @@ test("webpagina's", async () => {
   for (const p of ["/", "/privacy", "/logo.svg", "/heads.svg"]) assert.equal((await get(p)).status, 200, p);
   assert.match(await (await get("/")).text(), /mcp\.cityguys\.nl\/mcp/);
   assert.equal((await get("/constructor")).status, 404);
+});
+
+test("lange pagina in delen lezen", async () => {
+  const c = await connect();
+  const read = async (args: object) => JSON.parse((await call(c, "get_page", { url: "/lang", ...args })).content[0].text);
+  const first = await read({});
+  assert.equal(first.text, "a".repeat(12_000));
+  assert.equal(first.nextOffset, 12_000);
+  const rest = await read({ offset: first.nextOffset });
+  assert.equal(rest.text, "b".repeat(500));
+  assert.equal(rest.nextOffset, undefined);
 });
