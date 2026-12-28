@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
 import { isSponsored } from "../src/sponsored.js";
-import { assertSiteUrl, article, latest, parseResults, resetCache, search } from "../src/site.js";
+import { assertSiteUrl, article, countResults, extract, latest, parseResults, resetCache, search } from "../src/site.js";
 
 // Nagemaakte pagina's: dit test de code, niet de echte site.
 const pages: Record<string, string> = {
@@ -57,6 +57,34 @@ test("zoeken, nieuwste en artikel lezen", async () => {
   const read = JSON.parse((await call(c, "get_page", { url: found.results[0].url })).content[0].text);
   assert.equal(read.title, "Test & bar");
   assert.equal(read.text, "Kop\nBestel dé negroni.");
+});
+
+test("fragment en nette titel in de zoekresultaten", () => {
+  const [r] = parseResults(`<a class="cg-search-result" href="https://cityguys.nl/x"><span class="cg-search-result__title"><mark class="cg-hit">Partner</mark>ships</span>
+    <span class="cg-search-result__snippet">Kip &amp;amp; <mark class="cg-hit">bier</mark>.</span></a>`);
+  assert.equal(r.title, "Partnerships");
+  assert.equal(r.snippet, "Kip & bier.");
+});
+
+test("aantal resultaten, per soort", () => {
+  const html = "<div>1.875 resultaten: 1.138 artikelen, 1 locatie en 88 events.</div>";
+  assert.equal(countResults(html), 1875);
+  assert.equal(countResults(html, "article"), 1138);
+  assert.equal(countResults(html, "location"), 1);
+  assert.equal(countResults(html, "event"), 88);
+  assert.equal(countResults("<p>Niks gevonden</p>"), undefined);
+});
+
+test("zaken op een pagina met naam en adres", () => {
+  const html = `<nav><a href="/locations/menu">Menu</a></nav><main>
+    <a href="https://cityguys.nl/locations/bar"> Meer over deze plek<span class="visuallyhidden">: Bar &amp; co</span></a>
+    <a href="/locations/bar">nog een keer</a><a href="https://evil.example/locations/x">X</a>
+    <a href="/locations/cafe"><span class="cg-location-sticker__icon"><svg></svg></span> <span>Café</span></a></main>`;
+  assert.deepEqual(extract(html, "https://cityguys.nl/x").venues, [
+    { name: "Bar & co", url: "https://cityguys.nl/locations/bar" },
+    { name: "Café", url: "https://cityguys.nl/locations/cafe" },
+  ]);
+  assert.equal(extract(html, "https://cityguys.nl/x", 12_000).venues, undefined);
 });
 
 test("startdatum bij events in de zoekresultaten", () => {

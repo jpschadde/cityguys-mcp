@@ -42,7 +42,8 @@ export function createServer(fetcher?: Fetcher): McpServer {
       title: "Read a Cityguys page",
       description:
         "Get the title, description and full text of one article, venue or event page, including address and price level where shown. " +
-        "Long pages come in parts: if the result has nextOffset, call again with that offset for the rest.",
+        "Long pages come in parts: if the result has nextOffset, call again with that offset for the rest. " +
+        "'venues' lists the venue pages linked on the page.",
       inputSchema: {
         url: z.string().max(500).describe("Full cityguys.nl URL or path"),
         offset: z.number().int().min(0).default(0).describe("Start position in the text; use nextOffset from the previous call"),

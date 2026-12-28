@@ -14,6 +14,7 @@ export type Entry = { url: string; lastmod?: string };
 export type Article = {
   url: string; title: string; description?: string;
   published?: string; modified?: string; image?: string; text: string; nextOffset?: number;
+  venues?: { name: string; url: string }[];
 };
 
 export function assertSiteUrl(raw: string): URL {
@@ -119,9 +120,9 @@ export async function sitemap(fetcher: Fetcher = fetch): Promise<Entry[]> {
 
 export const TYPES = { article: "post", location: "location", event: "event" } as const;
 export type Type = keyof typeof TYPES;
-export type Result = { title: string; url: string; type?: string; info?: string; date?: string };
+export type Result = { title: string; url: string; type?: string; info?: string; date?: string; snippet?: string };
 
-const plain = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
+const plain = (html: string) => decode(html.replace(/<\/?mark\b[^>]*>/g, "").replace(/<[^>]+>/g, " ")).replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
 const field = (block: string, name: string) =>
   plain(block.match(new RegExp(`<span class="cg-search-result__${name}">([\\s\\S]*?)</span>`))?.[1] ?? "");
 
@@ -135,20 +136,31 @@ export function parseResults(html: string): Result[] {
       info: field(block, "meta") || undefined,
       // Alleen events hebben een datum: de startdatum.
       date: block.match(/<time\b[^>]*\bdatetime="(\d{4}-\d{2}-\d{2})/)?.[1],
+      // De site codeert dit fragment dubbel (&amp;amp;).
+      snippet: decode(field(block, "snippet")) || undefined,
     }));
+}
+
+const COUNTS = { article: "artikel(?:en)?", location: "locaties?", event: "events?" };
+
+/** Leest "875 resultaten: 138 artikelen, 649 locaties en 88 events" van de zoekpagina. */
+export function countResults(html: string, type?: Type): number | undefined {
+  const line = html.match(/[\d.]+ resulta(?:at|ten)\b[^<]*/)?.[0];
+  const count = line?.match(new RegExp(`([\\d.]+) ${type ? COUNTS[type] : "resulta(?:at|ten)"}\\b`))?.[1];
+  return count ? Number(count.replaceAll(".", "")) : undefined;
 }
 
 /** Gebruikt de eigen zoekpagina van cityguys.nl (20 resultaten per pagina). */
 export async function search(
   query: string, options: { type?: Type; page?: number } = {}, fetcher: Fetcher = fetch,
-): Promise<{ results: Result[]; page: number; hasMore: boolean }> {
+): Promise<{ total?: number; results: Result[]; page: number; hasMore: boolean }> {
   const page = options.page ?? 1;
   const params = new URLSearchParams({ q: query });
   if (options.type) params.set("type", TYPES[options.type]);
   if (page > 1) params.set("page", String(page));
   const html = await get(`/search?${params}`, fetcher);
   const results = await withoutSponsored(parseResults(html), fetcher);
-  return { results, page, hasMore: html.includes(`page=${page + 1}`) };
+  return { total: countResults(html, options.type), results, page, hasMore: html.includes(`page=${page + 1}`) };
 }
 
 /** Meest recent bijgewerkt volgens de sitemap. */
@@ -220,6 +232,19 @@ async function withoutSponsored<T extends { url: string }>(items: T[], fetcher: 
   return items.filter((_, i) => keep[i]);
 }
 
+/** Zaken waar de pagina naar linkt, met hun eigen adres op cityguys.nl. */
+function venues(html: string): Article["venues"] {
+  const body = html.replace(/<(nav|footer|script|style|svg)\b[\s\S]*?<\/\1>/gi, " ");
+  const found = new Map<string, string>();
+  for (const [, href, label] of body.matchAll(/<a\b[^>]*href="([^"]*\/locations\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    if (!isSite(decode(href))) continue;
+    const url = assertSiteUrl(decode(href)).href;
+    const name = plain(label.match(/__name">([\s\S]*?)<\/span>/)?.[1] ?? label).replace(/^Meer over deze plek\s*:\s*/, "");
+    if (name && !found.has(url)) found.set(url, name);
+  }
+  return found.size ? [...found].map(([url, name]) => ({ name, url })) : undefined;
+}
+
 export function extract(html: string, url: string, offset = 0): Article {
   const text = pageText(html);
   const title = meta(html, "og:title") ?? decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].trim() ?? url);
@@ -233,6 +258,7 @@ export function extract(html: string, url: string, offset = 0): Article {
     image: meta(html, "og:image"),
     text: text.slice(offset, end),
     nextOffset: end < text.length ? end : undefined,
+    venues: offset ? undefined : venues(html),
   };
 }
 
